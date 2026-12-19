@@ -13,8 +13,8 @@
           <p class="e-desc" id="eMapDesc"></p>
         </div>
         <div class="e-seg" id="eMapModeSeg" role="tablist">
-          <button type="button" class="e-seg-btn active" data-mapview="network">군집 네트워크</button>
-          <button type="button" class="e-seg-btn" data-mapview="radial">원형 지도</button>
+          <button type="button" class="e-seg-btn active" data-mapview="network" role="tab" aria-selected="true">군집 네트워크</button>
+          <button type="button" class="e-seg-btn" data-mapview="radial" role="tab" aria-selected="false">원형 지도</button>
         </div>
       </div>
 
@@ -23,11 +23,12 @@
           <div class="e-chips" id="eGroupChips"></div>
         </div>
         <div class="e-toolbar-row">
-          <input type="search" id="eSearchInput" class="e-input" placeholder="아이디 · 이름 · 바이오 검색..." />
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1 1 auto;">
+            <input type="search" id="eSearchInput" class="e-input" placeholder="아이디 · 이름 · 바이오 검색..." />
             <button type="button" class="e-btn" id="eHideMajorBtn">대형매체 숨김</button>
             <button type="button" class="e-btn hide-in-verified" id="eArchiveEdgeBtn">아카이브 선</button>
           </div>
+          <span class="e-map-status" id="eMapStatus"></span>
         </div>
       </div>
 
@@ -41,13 +42,13 @@
                 <g id="eNodesLayer"></g>
               </g>
             </svg>
-            <svg id="eRadialSvg" viewBox="0 0 1400 1400" hidden>
+            <svg id="eRadialSvg" class="svg-hidden" style="display:none" viewBox="0 0 1400 1400">
               <g id="eRadialVp"></g>
             </svg>
             <div class="e-zoom-float">
-              <button type="button" class="e-zbtn" id="eZoomOut">−</button>
-              <button type="button" class="e-zbtn" id="eZoomIn">+</button>
-              <button type="button" class="e-zbtn" id="eZoomReset">전체</button>
+              <button type="button" class="e-zbtn" id="eZoomOut" title="축소">−</button>
+              <button type="button" class="e-zbtn" id="eZoomIn" title="확대">+</button>
+              <button type="button" class="e-zbtn" id="eZoomReset" title="화면 초기화">전체</button>
             </div>
           </div>
           <div class="e-legend-bar" id="eLegendBar"></div>
@@ -203,7 +204,7 @@
     let verifiedOnly = Boolean(opts && opts.verifiedOnly);
     let maskHandles = opts && opts.maskHandles !== undefined ? Boolean(opts.maskHandles) : true;
     let activeTab = (opts && opts.expertTab) || "map";
-    let mapView = "network"; // 'network' | 'radial'
+    let mapView = "network"; // "network" | "radial"
     let activeGroup = "all";
     let searchQuery = "";
     let hideMajor = false;
@@ -252,7 +253,7 @@
       return out;
     }
 
-    // Render KPI Strip
+    // KPI Strip
     const mutualN = NODES.filter(n => n.rel === "mutual").length;
     const fOnlyN = NODES.filter(n => n.rel === "following_only").length;
     const flwOnlyN = NODES.filter(n => n.rel === "follower_only").length;
@@ -270,7 +271,7 @@
 
     container.querySelector("#eMapDesc").textContent = "관측 노드 " + NODES.length + "명과 연결선 " + EDGES.length + "건 · 노드를 선택하면 우측 패널에 상세 속성이 표시됩니다.";
 
-    // Pan & Zoom shared for active SVG
+    // Center-anchored Pan & Zoom
     let nTx = 0, nTy = 0, nScale = 1;
     let rTx = 0, rTy = 0, rScale = 1;
     const netVp = container.querySelector("#eNetworkVp");
@@ -280,8 +281,50 @@
     const canvasWrap = container.querySelector("#eCanvasWrap");
 
     function applyTf() {
-      if (mapView === "network") netVp.setAttribute("transform", "translate(" + nTx + "," + nTy + ") scale(" + nScale + ")");
-      else radVp.setAttribute("transform", "translate(" + rTx + "," + rTy + ") scale(" + rScale + ")");
+      netVp.setAttribute("transform", "translate(" + (900 + nTx) + "," + (600 + nTy) + ") scale(" + nScale + ") translate(-900,-600)");
+      radVp.setAttribute("transform", "translate(" + (700 + rTx) + "," + (700 + rTy) + ") scale(" + rScale + ") translate(-700,-700)");
+    }
+
+    function fitNetworkNodes(list) {
+      if (!list.length || activeGroup === "all") {
+        nTx = 0; nTy = 0; nScale = 1; applyTf(); return;
+      }
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      list.forEach(n => {
+        if (n.x < minX) minX = n.x;
+        if (n.x > maxX) maxX = n.x;
+        if (n.y < minY) minY = n.y;
+        if (n.y > maxY) maxY = n.y;
+      });
+      const bw = Math.max(260, maxX - minX + 200);
+      const bh = Math.max(220, maxY - minY + 200);
+      nScale = Math.max(1.0, Math.min(2.4, Math.min(1800 / bw, 1200 / bh)));
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      nTx = (900 - cx) * nScale;
+      nTy = (600 - cy) * nScale;
+      applyTf();
+    }
+
+    function focusNodeInNetwork(nodeId) {
+      const n = NODE_MAP[nodeId];
+      if (!n) return;
+      nScale = 1.9;
+      nTx = (900 - n.x) * nScale;
+      nTy = (600 - n.y) * nScale;
+      applyTf();
+    }
+
+    function syncSvgVisibility() {
+      const isNet = mapView === "network";
+      netSvg.classList.toggle("svg-hidden", !isNet);
+      radSvg.classList.toggle("svg-hidden", isNet);
+      netSvg.style.display = isNet ? "block" : "none";
+      radSvg.style.display = isNet ? "none" : "block";
+      container.querySelectorAll("#eMapModeSeg .e-seg-btn").forEach(x => {
+        const active = x.dataset.mapview === mapView;
+        x.classList.toggle("active", active);
+        x.setAttribute("aria-selected", active ? "true" : "false");
+      });
     }
 
     (function initPanZoom() {
@@ -331,9 +374,21 @@
       canvasWrap.addEventListener("touchend", e => { if (e.touches.length < 2) pinchDist = 0; }, { passive: true });
     })();
 
-    container.querySelector("#eZoomIn").onclick = () => { if (mapView === "network") nScale = Math.min(4.5, nScale * 1.25); else rScale = Math.min(4.5, rScale * 1.25); applyTf(); };
-    container.querySelector("#eZoomOut").onclick = () => { if (mapView === "network") nScale = Math.max(0.5, nScale * 0.8); else rScale = Math.max(0.5, rScale * 0.8); applyTf(); };
-    container.querySelector("#eZoomReset").onclick = () => { if (mapView === "network") { nTx = 0; nTy = 0; nScale = 1; } else { rTx = 0; rTy = 0; rScale = 1; } applyTf(); };
+    container.querySelector("#eZoomIn").addEventListener("click", () => {
+      if (mapView === "network") nScale = Math.min(4.5, nScale * 1.25);
+      else rScale = Math.min(4.5, rScale * 1.25);
+      applyTf();
+    });
+    container.querySelector("#eZoomOut").addEventListener("click", () => {
+      if (mapView === "network") nScale = Math.max(0.5, nScale * 0.8);
+      else rScale = Math.max(0.5, rScale * 0.8);
+      applyTf();
+    });
+    container.querySelector("#eZoomReset").addEventListener("click", () => {
+      if (mapView === "network") { nTx = 0; nTy = 0; nScale = 1; }
+      else { rTx = 0; rTy = 0; rScale = 1; }
+      applyTf();
+    });
 
     // Group chips
     const chipsEl = container.querySelector("#eGroupChips");
@@ -352,38 +407,51 @@
       activeGroup = activeGroup === b.dataset.grp ? "all" : b.dataset.grp;
       renderGroupChips();
       renderMapTab();
+      if (mapView === "network") fitNetworkNodes(NODES.filter(n => nodeVis(n, true)));
     });
 
     container.querySelector("#eMapModeSeg").addEventListener("click", e => {
       const b = e.target.closest(".e-seg-btn");
       if (!b) return;
       mapView = b.dataset.mapview;
-      container.querySelectorAll("#eMapModeSeg .e-seg-btn").forEach(x => x.classList.toggle("active", x.dataset.mapview === mapView));
-      netSvg.hidden = mapView !== "network";
-      radSvg.hidden = mapView !== "radial";
       renderMapTab();
+      applyTf();
     });
 
     container.querySelector("#eSearchInput").addEventListener("input", e => {
       searchQuery = e.target.value.trim().toLowerCase();
       renderMapTab();
     });
+
     container.querySelector("#eHideMajorBtn").addEventListener("click", e => {
       hideMajor = !hideMajor;
-      e.target.classList.toggle("active", hideMajor);
+      e.currentTarget.classList.toggle("active", hideMajor);
       renderMapTab();
     });
+
     container.querySelector("#eArchiveEdgeBtn").addEventListener("click", e => {
       showArchiveEdges = !showArchiveEdges;
-      e.target.classList.toggle("active", showArchiveEdges);
+      e.currentTarget.classList.toggle("active", showArchiveEdges);
+      if (showArchiveEdges && mapView !== "network") {
+        mapView = "network";
+      }
       renderMapTab();
+      if (showArchiveEdges && ARCHIVE_EDGES.length) {
+        const anchorId = ARCHIVE_EDGES[0].a;
+        if (NODE_MAP[anchorId]) {
+          activeGroup = "all";
+          renderGroupChips();
+          renderMapTab();
+          focusNodeInNetwork(anchorId);
+        }
+      }
     });
 
     function nodeVis(n, useSearch) {
       if (hideMajor && n.group === "major") return false;
       if (activeGroup !== "all" && n.group !== activeGroup) return false;
       if (useSearch && searchQuery) {
-        const hay = (n.id + " " + maskId(n.id) + " " + n.name + " " + n.bio + " " + n.uiCategory).toLowerCase();
+        const hay = (n.id + " " + maskId(n.id) + " " + (n.name || "") + " " + (n.bio || "") + " " + (n.uiCategory || "")).toLowerCase();
         if (!hay.includes(searchQuery)) return false;
       }
       return true;
@@ -441,7 +509,14 @@
     }
 
     function renderMapTab() {
-      // Legend bar
+      syncSvgVisibility();
+
+      const visList = NODES.filter(n => nodeVis(n, true));
+      const statusEl = container.querySelector("#eMapStatus");
+      if (statusEl) {
+        statusEl.textContent = (mapView === "network" ? "군집 네트워크" : "원형 지도") + " · 표시 " + visList.length + " / " + NODES.length + "명";
+      }
+
       container.querySelector("#eLegendBar").innerHTML = mapView === "network"
         ? '<span class="e-legend-item">— 실선: 출처 확인 (' + edgeVerN + ')</span>' +
           '<span class="e-legend-item hide-in-verified">┈ 점선: 출처 미확인 (' + edgeUnkN + ')</span>' +
@@ -451,22 +526,29 @@
           '<span class="e-legend-item">바깥 링: 일방 팔로잉 (' + fOnlyN + '명)</span>' +
           '<span class="e-legend-item">◆ 분홍 마름모: 일방 팔로워 (' + flwOnlyN + '명)</span>';
 
-      if (mapView === "network") renderNetwork();
-      else renderRadial();
+      if (mapView === "network") renderNetwork(visList);
+      else renderRadial(visList);
       renderInspector(selectedId);
     }
 
-    function renderNetwork() {
+    function renderNetwork(visList) {
+      const visSet = new Set(visList.map(n => n.id));
+      const visGrps = new Set(visList.map(n => n.group));
       const gc = k => (GROUP_MAP[k] ? GROUP_MAP[k].count : 0);
-      container.querySelector("#eClusterLabels").innerHTML =
-        '<text x="340" y="52" class="e-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.sumin.label) + ' (' + gc("sumin") + ')</text>' +
-        '<text x="1280" y="52" class="e-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.pohang_daegu.label) + ' (' + gc("pohang_daegu") + ')</text>' +
-        '<text x="820" y="52" class="e-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.small.label) + ' (' + gc("small") + ')</text>' +
-        '<text x="260" y="720" class="e-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.rescene.label) + ' (' + gc("rescene") + ')</text>' +
-        '<text x="880" y="650" class="e-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.yushin.label) + ' (' + gc("yushin") + ')</text>' +
-        '<text x="1360" y="650" class="e-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.isolated.label) + ' (' + gc("isolated") + ')</text>';
 
-      const visSet = new Set(NODES.filter(n => nodeVis(n, true)).map(n => n.id));
+      const lblDefs = [
+        { k: "sumin", x: 340, y: 52 },
+        { k: "pohang_daegu", x: 1280, y: 52 },
+        { k: "small", x: 820, y: 52 },
+        { k: "rescene", x: 260, y: 720 },
+        { k: "yushin", x: 880, y: 650 },
+        { k: "isolated", x: 1360, y: 650 },
+      ];
+      container.querySelector("#eClusterLabels").innerHTML = lblDefs
+        .filter(d => visGrps.has(d.k))
+        .map(d => '<text x="' + d.x + '" y="' + d.y + '" class="e-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP[d.k].label) + ' (' + gc(d.k) + ')</text>')
+        .join("");
+
       if (selectedId && !visSet.has(selectedId)) selectedId = null;
 
       const hl = new Set();
@@ -485,6 +567,7 @@
         const isUnk = e.verifiedFrom === "unknown";
         if (verifiedOnly && isUnk) return;
         const na = NODE_MAP[e.a], nb = NODE_MAP[e.b];
+        if (!na || !nb) return;
         const isHl = selectedId && (e.a === selectedId || e.b === selectedId);
         const op = selectedId && !isHl ? ' style="opacity:0.12"' : "";
         const cls = "e-edge" + (e.type === "mutual" ? " mutual" : "") + (isUnk ? " unknown" : "") + (isHl ? " hl" : "");
@@ -494,22 +577,23 @@
         ARCHIVE_EDGES.forEach(e => {
           const na = NODE_MAP[e.a];
           if (!na || !visSet.has(e.a)) return;
-          eHtml += '<line x1="' + na.x + '" y1="' + na.y + '" x2="' + (na.x + 85) + '" y2="' + (na.y - 45) + '" class="e-edge archive"/>';
-          eHtml += '<text x="' + (na.x + 92) + '" y="' + (na.y - 41) + '" font-size="11" fill="#FCA5A5">' + esc(maskId(e.b)) + ' (아카이브)</text>';
+          eHtml += '<line x1="' + na.x + '" y1="' + na.y + '" x2="' + (na.x + 95) + '" y2="' + (na.y - 50) + '" class="e-edge archive" style="stroke-width:2.4"/>';
+          eHtml += '<circle cx="' + (na.x + 95) + '" cy="' + (na.y - 50) + '" r="7" fill="rgba(248,113,113,0.22)" stroke="#F87171" stroke-width="1.8" stroke-dasharray="3,2"/>';
+          eHtml += '<text x="' + (na.x + 106) + '" y="' + (na.y - 46) + '" font-size="12" font-weight="700" fill="#FCA5A5">' + esc(maskId(e.b)) + ' (아카이브 · 언팔됨)</text>';
         });
       }
       if (!verifiedOnly) {
         BIO_CLUES.forEach(c => {
           if (!visSet.has(c.a) || !visSet.has(c.b)) return;
           const na = NODE_MAP[c.a], nb = NODE_MAP[c.b];
+          if (!na || !nb) return;
           eHtml += '<line x1="' + na.x + '" y1="' + na.y + '" x2="' + nb.x + '" y2="' + nb.y + '" class="e-edge clue"/>';
         });
       }
       container.querySelector("#eEdgesLayer").innerHTML = eHtml;
 
       let nHtml = "";
-      NODES.forEach(n => {
-        if (!visSet.has(n.id)) return;
+      visList.forEach(n => {
         const g = GROUP_MAP[n.group];
         const dim = selectedId && !hl.has(n.id) ? 0.18 : 1;
         const r = n.isHub ? 12 : (n.rel === "mutual" ? 8.5 : 6.5);
@@ -524,12 +608,14 @@
           '<text x="' + n.x + '" y="' + (n.y + r + 13) + '" text-anchor="middle" class="e-node-lbl">' + esc(maskId(n.id)) + '</text>' +
         '</g>';
       });
+      if (!visList.length) {
+        nHtml = '<text x="900" y="600" text-anchor="middle" font-size="22" font-weight="700" fill="#647085">조건에 해당하는 노드가 없습니다.</text>';
+      }
       container.querySelector("#eNodesLayer").innerHTML = nHtml;
     }
 
-    function renderRadial() {
+    function renderRadial(visList) {
       const cx = 700, cy = 700;
-      const visList = NODES.filter(n => nodeVis(n, false));
       const visSet = new Set(visList.map(n => n.id));
       if (selectedId && !visSet.has(selectedId)) selectedId = null;
       const hl = new Set();
@@ -543,11 +629,17 @@
       }
 
       let out =
-        '<circle cx="' + cx + '" cy="' + cy + '" r="220" fill="none" stroke="rgba(255,255,255,0.10)" stroke-dasharray="6,5"/>' +
-        '<circle cx="' + cx + '" cy="' + cy + '" r="430" fill="none" stroke="rgba(255,255,255,0.10)"/>' +
-        '<circle cx="' + cx + '" cy="' + cy + '" r="585" fill="none" stroke="rgba(255,255,255,0.06)" stroke-dasharray="4,4"/>' +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="220" fill="none" stroke="rgba(255,255,255,0.12)" stroke-dasharray="6,5"/>' +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="430" fill="none" stroke="rgba(255,255,255,0.12)"/>' +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="585" fill="none" stroke="rgba(255,255,255,0.07)" stroke-dasharray="4,4"/>' +
         '<circle cx="' + cx + '" cy="' + cy + '" r="42" fill="#F87171" stroke="#fff" stroke-width="2.2"/>' +
         '<text x="' + cx + '" y="' + (cy + 5) + '" text-anchor="middle" font-size="13.5" font-weight="800" fill="#0B0E14">' + esc(TARGET) + '</text>';
+
+      if (!visList.length) {
+        out += '<text x="' + cx + '" y="' + (cy + 120) + '" text-anchor="middle" font-size="18" font-weight="700" fill="#647085">조건에 해당하는 노드가 없습니다.</text>';
+        radVp.innerHTML = out;
+        return;
+      }
 
       const gap = 0.08;
       const layoutGrps = GROUPS.filter(g => visList.some(n => n.group === g.key));
@@ -559,7 +651,7 @@
         const list = visList.filter(n => n.group === g.key);
         const span = usable * (list.length / total);
         const mid = cur + span / 2;
-        out += '<text x="' + (cx + Math.cos(mid) * 650) + '" y="' + (cy + Math.sin(mid) * 650) + '" text-anchor="middle" font-size="13.5" font-weight="700" fill="' + g.color + '">' + esc(g.label) + ' (' + list.length + ')</text>';
+        out += '<text x="' + (cx + Math.cos(mid) * 648) + '" y="' + (cy + Math.sin(mid) * 648) + '" text-anchor="middle" font-size="13.5" font-weight="700" fill="' + g.color + '">' + esc(g.label) + ' (' + list.length + ')</text>';
 
         const inner = list.filter(n => n.rel === "mutual");
         const outer = list.filter(n => n.rel !== "mutual");
@@ -572,19 +664,23 @@
           out += '<g class="e-rnode" data-id="' + esc(n.id) + '" style="cursor:pointer;opacity:' + dim + '">' +
             (selectedId === n.id ? '<circle cx="' + x + '" cy="' + y + '" r="14" fill="none" stroke="#FBBF24" stroke-width="2.2"/>' : '') +
             '<circle cx="' + x + '" cy="' + y + '" r="8" fill="' + g.color + '" stroke="#fff" stroke-width="1.5"/>' +
-            '<text x="' + (x + Math.cos(a) * 16) + '" y="' + (y + Math.sin(a) * 16) + '" text-anchor="middle" font-size="10" fill="#CBD5E1">' + esc(maskId(n.id)) + '</text></g>';
+            '<text x="' + (x + Math.cos(a) * 18) + '" y="' + (y + Math.sin(a) * 18) + '" text-anchor="middle" font-size="10" fill="#CBD5E1">' + esc(maskId(n.id)) + '</text></g>';
         });
         outer.forEach((n, idx) => {
           const a = cur + (span * (idx + 0.5)) / Math.max(1, outer.length);
-          const r = idx % 2 === 0 ? 430 : 540;
+          const r = idx % 2 === 0 ? 430 : 535;
           const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
           const dim = selectedId && !hl.has(n.id) ? 0.15 : 1;
           const shape = n.rel === "follower_only"
             ? '<rect x="' + (x - 7) + '" y="' + (y - 7) + '" width="14" height="14" transform="rotate(45 ' + x + ' ' + y + ')" fill="' + g.color + '" stroke="#F472B6" stroke-width="2"/>'
-            : '<circle cx="' + x + '" cy="' + y + '" r="6.5" fill="' + g.color + '" fill-opacity="0.85" stroke="rgba(255,255,255,0.25)"/>';
-          out += '<line x1="' + cx + '" y1="' + cy + '" x2="' + x + '" y2="' + y + '" stroke="' + g.color + '" stroke-opacity="0.09" stroke-dasharray="3,4" style="opacity:' + dim + '"/>';
+            : '<circle cx="' + x + '" cy="' + y + '" r="6.5" fill="' + g.color + '" fill-opacity="0.85" stroke="rgba(255,255,255,0.28)"/>';
+          const showLbl = list.length <= 28 || selectedId === n.id;
+          out += '<line x1="' + cx + '" y1="' + cy + '" x2="' + x + '" y2="' + y + '" stroke="' + g.color + '" stroke-opacity="0.10" stroke-dasharray="3,4" style="opacity:' + dim + '"/>';
           out += '<g class="e-rnode" data-id="' + esc(n.id) + '" style="cursor:pointer;opacity:' + dim + '">' +
-            (selectedId === n.id ? '<circle cx="' + x + '" cy="' + y + '" r="13" fill="none" stroke="#FBBF24" stroke-width="2.2"/>' : '') + shape + '</g>';
+            (selectedId === n.id ? '<circle cx="' + x + '" cy="' + y + '" r="13" fill="none" stroke="#FBBF24" stroke-width="2.2"/>' : '') +
+            shape +
+            (showLbl ? '<text x="' + x + '" y="' + (y + 17) + '" text-anchor="middle" font-size="9.5" fill="#94A3B8">' + esc(maskId(n.id)) + '</text>' : '') +
+          '</g>';
         });
         cur += span + gap;
       });
@@ -594,19 +690,21 @@
     container.querySelector("#eNodesLayer").addEventListener("click", e => {
       const g = e.target.closest(".e-node");
       if (!g) return;
+      e.stopPropagation();
       selectedId = selectedId === g.dataset.id ? null : g.dataset.id;
       renderMapTab();
     });
     radVp.addEventListener("click", e => {
       const g = e.target.closest(".e-rnode");
       if (!g) return;
+      e.stopPropagation();
       selectedId = selectedId === g.dataset.id ? null : g.dataset.id;
       renderMapTab();
     });
     netSvg.addEventListener("click", e => { if (!e.target.closest(".e-node") && selectedId) { selectedId = null; renderMapTab(); } });
     radSvg.addEventListener("click", e => { if (!e.target.closest(".e-rnode") && selectedId) { selectedId = null; renderMapTab(); } });
 
-    // TAB 2: VERIFY (Board + Constraints + Matrix)
+    // TAB 2: VERIFY
     function renderVerifyTab() {
       container.querySelector("#eBoardV").innerHTML =
         '<h3><span>확정된 사실</span><span class="e-pill v">확정 ' + BOARD.verified.length + '</span></h3>' +
@@ -662,7 +760,7 @@
         return '<tr class="clickable' + (open ? ' open' : '') + '" data-cand="' + esc(c.key) + '">' +
           '<td><b>' + esc(c.name) + '</b> <span style="color:var(--faint);">' + (open ? '▾' : '▸') + '</span></td>' +
           cells + '<td><span class="rank ' + c.rankCls + '">' + esc(c.rank) + '</span></td></tr>' +
-          '<tr' + (open ? '' : ' hidden') + '><td colspan="8"><div class="cand-detail-box">' +
+          '<tr class="' + (open ? '' : 'row-hidden') + '"><td colspan="8"><div class="cand-detail-box">' +
             '<div><b>종합 해석:</b> ' + maskInline(c.summary) + '</div>' +
             '<div><b>지지 근거:</b> ' + maskInline(esc(c.support)) + '</div>' +
             '<div><b>반증·충돌:</b> ' + maskInline(esc(c.contra)) + '</div>' +
@@ -840,12 +938,10 @@
       container.querySelector("#eHideMajorBtn").classList.remove("active");
       selectedId = tr.dataset.hub;
       mapView = "network";
-      netSvg.hidden = false; radSvg.hidden = true;
-      container.querySelectorAll("#eMapModeSeg .e-seg-btn").forEach(x => x.classList.toggle("active", x.dataset.mapview === "network"));
+      renderGroupChips();
       if (opts && opts.onSelectTab) opts.onSelectTab("map");
       else setTab("map");
-      renderGroupChips();
-      renderMapTab();
+      focusNodeInNetwork(selectedId);
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
@@ -872,7 +968,6 @@
     }
 
     function renderLedgerTab() {
-      // Scatter SVG
       const svg = container.querySelector("#eScatterSvg");
       const W = 980, H = 480, padL = 220, padR = 24, plotW = W - padL - padR;
       const sepY = 258, unkTop = 276, unkBot = 434;
@@ -926,7 +1021,6 @@
         el.onclick = () => renderInspector(el.dataset.id, container.querySelector("#eScatterInsp"));
       });
 
-      // Claims ledger
       const verified = CLAIMS.filter(c => c.grade === "verified");
       const stale = CLAIMS.filter(c => c.grade === "stale");
       const filtered = verified.filter(c => {
@@ -973,13 +1067,13 @@
     container.querySelector("#eArchiveToggle").addEventListener("click", e => {
       const w = container.querySelector("#eArchiveWrap");
       w.hidden = !w.hidden;
-      e.target.textContent = w.hidden ? "아카이브·충돌 로그 보기" : "아카이브·충돌 로그 숨기기";
+      e.currentTarget.textContent = w.hidden ? "아카이브·충돌 로그 보기" : "아카이브·충돌 로그 숨기기";
     });
 
     function setTab(tabKey) {
       activeTab = tabKey;
       container.querySelectorAll(".e-view").forEach(v => v.classList.toggle("active", v.id === "etab-" + tabKey));
-      if (tabKey === "map") renderMapTab();
+      if (tabKey === "map") { renderMapTab(); applyTf(); }
       if (tabKey === "verify") renderVerifyTab();
       if (tabKey === "clusters") renderClustersTab();
       if (tabKey === "ledger") renderLedgerTab();
@@ -989,11 +1083,10 @@
     setTab(activeTab);
 
     return {
-      setTab,
-      updateOptions: function (next) {
+      sync: function (next) {
         if (next.verifiedOnly !== undefined) verifiedOnly = Boolean(next.verifiedOnly);
         if (next.maskHandles !== undefined) maskHandles = Boolean(next.maskHandles);
-        setTab(activeTab);
+        setTab(next.expertTab || activeTab);
       },
       cleanup: function () { ac.abort(); }
     };

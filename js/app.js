@@ -60,7 +60,7 @@
       if (nextMode === store.mode) return;
       try {
         const url = new URL(location.href);
-        if (nextMode === "expert") url.searchParams.set("mode", "expert");
+        if (nextMode === "expert") url.searchParams.set("mode", "detail");
         else url.searchParams.delete("mode");
         history.replaceState(null, "", url);
       } catch (e) {}
@@ -88,8 +88,8 @@
 
     const isExpert = s.mode === "expert";
     const copy = s.data.copy || {};
-    appTitle.textContent = isExpert ? (copy.expertTitle || "상세 대시보드") : (copy.simpleTitle || "분석 요약");
-    headerBadge.textContent = isExpert ? "전문가 모드" : "안심 · 조용함";
+    appTitle.textContent = isExpert ? (copy.expertTitle || "자세히 보기") : (copy.simpleTitle || "분석 요약");
+    headerBadge.textContent = isExpert ? "자세히 보기" : "안심 · 조용함";
     expertSubBar.hidden = !isExpert;
     verifiedToggle.checked = s.verifiedOnly;
     maskHandlesToggle.checked = s.maskHandles;
@@ -113,19 +113,22 @@
       } else {
         activeViewHandle = mountSimpleView(viewRoot, s.data, {
           onSwitchToExpert: () => {
+            try {
+              const url = new URL(location.href);
+              url.searchParams.set("mode", "detail");
+              history.replaceState(null, "", url);
+            } catch (e) {}
             setState({ mode: "expert" });
             window.scrollTo({ top: 0, behavior: "smooth" });
           },
         });
       }
-    } else if (isExpert && activeViewHandle) {
-      if (activeViewHandle.setTab) activeViewHandle.setTab(s.expertTab);
-      if (activeViewHandle.updateOptions) {
-        activeViewHandle.updateOptions({
-          verifiedOnly: s.verifiedOnly,
-          maskHandles: s.maskHandles,
-        });
-      }
+    } else if (isExpert && activeViewHandle && activeViewHandle.sync) {
+      activeViewHandle.sync({
+        expertTab: s.expertTab,
+        verifiedOnly: s.verifiedOnly,
+        maskHandles: s.maskHandles,
+      });
     }
   });
 })();

@@ -1,4 +1,4 @@
-/* ---- Expert Mode (전문가 대시보드 — 정리된 모던 다크 UI) ---- */
+/* ---- Detail Mode (자세히 보기 — 정리된 모던 다크 UI) ---- */
 body[data-mode="expert"] {
   --bg: #0B0E14;
   --surface: #121620;
@@ -628,3 +628,12 @@ body[data-mode="expert"] {
 }
 
 .e-summary-cell strong { display: block; color: var(--text); font-size: 13px; margin-bottom: 3px; }
+
+/* Explicit hide classes (safe for SVGElement and TR across all browsers) */
+.e-canvas-wrap svg.svg-hidden { display: none !important; }
+.row-hidden { display: none !important; }
+.e-map-status {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-left: auto;
+}

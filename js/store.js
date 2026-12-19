@@ -1,6 +1,7 @@
 (function () {
   const listeners = new Set();
-  const initialMode = new URLSearchParams(location.search).get("mode") === "expert" ? "expert" : "simple";
+  const modeParam = new URLSearchParams(location.search).get("mode");
+  const initialMode = (modeParam === "expert" || modeParam === "detail") ? "expert" : "simple";
 
   const store = {
     unlocked: false,

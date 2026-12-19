@@ -70,7 +70,6 @@
     container.innerHTML =
       '<div class="simple-wrap">' +
 
-        // 1. Hero Summary
         '<section class="s-card s-hero">' +
           '<div class="s-status-pill"><span class="s-status-dot"></span><span>' + esc(copy.statusBadge || "") + '</span></div>' +
           '<h2 class="s-hero-title">' + esc(copy.heroTitle || "") + '</h2>' +
@@ -83,7 +82,6 @@
           '</div>' +
         '</section>' +
 
-        // 2. Interactive Relationship Map
         '<section class="s-card">' +
           '<div class="s-card-head"><h2>관계 지도</h2></div>' +
           '<p class="s-sub">서로 성격이 다른 4개 주요 그룹이 한 계정 안에 분리되어 있습니다. 그룹 카드를 누르면 설명과 함께 해당 구간이 강조되며, 지도 속 점을 누르면 연결 관계가 표시됩니다.</p>' +
@@ -125,7 +123,6 @@
           '<p class="s-other-note">' + esc(copy.otherNote || "") + '</p>' +
         '</section>' +
 
-        // 3. 3-Tier Facts / Scenarios / Unknowns
         '<section class="s-card">' +
           '<h2>사실 · 가능성 · 한계 정리</h2>' +
           '<p class="s-sub">확인된 사실과 추정, 확인이 어려운 한계를 구분하여 정리한 내용입니다.</p>' +
@@ -145,22 +142,19 @@
           '</div>' +
         '</section>' +
 
-        // 4. Checklist
         '<section class="s-card">' +
           '<h2>권장 조치 체크리스트</h2>' +
           '<p class="s-sub">추가적인 신원 추궁보다는 아래 순서대로 계정 노출을 정리하는 편이 안전합니다.</p>' +
           '<div class="s-checklist" id="simpleChecklist">' + checkHtml + '</div>' +
         '</section>' +
 
-        // 5. Footer
         '<footer class="s-footer">' +
-          '<button type="button" id="gotoExpertBtn" class="s-expert-cta">상세 통계 · 검증 대시보드 보기 (전문가 모드)</button>' +
+          '<button type="button" id="gotoExpertBtn" class="s-expert-cta">상세 통계 · 검증 대시보드 보기 (자세히 보기)</button>' +
           '<p class="s-privacy-note">본 페이지는 검색엔진에 노출되지 않으며, 복호화된 내용은 브라우저 탭을 닫으면 즉시 삭제됩니다.</p>' +
         '</footer>' +
 
       '</div>';
 
-    // Group Cards & Explain
     const grpCardsEl = container.querySelector("#simpleGroupCards");
     const grpExplainEl = container.querySelector("#simpleGroupExplain");
     const chipsEl = container.querySelector("#simpleMapChips");
@@ -197,10 +191,29 @@
         ).join("");
     }
 
-    // Pan & Zoom for Simple Map
+    // Center-anchored Pan & Zoom
     let tx = 0, ty = 0, scale = 1;
     const vp = container.querySelector("#simpleMapVp");
-    function applyTf() { vp.setAttribute("transform", "translate(" + tx + "," + ty + ") scale(" + scale + ")"); }
+    function applyTf() {
+      vp.setAttribute("transform", "translate(" + (900 + tx) + "," + (600 + ty) + ") scale(" + scale + ") translate(-900,-600)");
+    }
+    function fitNodes(list) {
+      if (!list.length || activeFilter === "all") { tx = 0; ty = 0; scale = 1; applyTf(); return; }
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      list.forEach(n => {
+        if (n.x < minX) minX = n.x;
+        if (n.x > maxX) maxX = n.x;
+        if (n.y < minY) minY = n.y;
+        if (n.y > maxY) maxY = n.y;
+      });
+      const bw = Math.max(240, maxX - minX + 180);
+      const bh = Math.max(200, maxY - minY + 180);
+      scale = Math.max(1.0, Math.min(2.4, Math.min(1800 / bw, 1200 / bh)));
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      tx = (900 - cx) * scale;
+      ty = (600 - cy) * scale;
+      applyTf();
+    }
 
     const stageEl = container.querySelector("#simpleMapStage");
     (function setupPanZoom() {
@@ -289,16 +302,24 @@
     }
 
     function renderSimpleMap() {
+      const visList = nodes.filter(isNodeVisible);
+      const visSet = new Set(visList.map(n => n.id));
+      const visGrps = new Set(visList.map(n => n.group));
       const gc = k => (GROUP_MAP[k] ? GROUP_MAP[k].count : 0);
-      container.querySelector("#simpleLabels").innerHTML =
-        '<text x="340" y="52" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.sumin.label) + ' (' + gc("sumin") + ')</text>' +
-        '<text x="1280" y="52" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.pohang_daegu.label) + ' (' + gc("pohang_daegu") + ')</text>' +
-        '<text x="820" y="52" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.small.label) + ' (' + gc("small") + ')</text>' +
-        '<text x="260" y="720" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.rescene.label) + ' (' + gc("rescene") + ')</text>' +
-        '<text x="880" y="650" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.yushin.label) + ' (' + gc("yushin") + ')</text>' +
-        '<text x="1360" y="650" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.isolated.label) + ' (' + gc("isolated") + ')</text>';
 
-      const visSet = new Set(nodes.filter(isNodeVisible).map(n => n.id));
+      const lblDefs = [
+        { k: "sumin", x: 340, y: 52 },
+        { k: "pohang_daegu", x: 1280, y: 52 },
+        { k: "small", x: 820, y: 52 },
+        { k: "rescene", x: 260, y: 720 },
+        { k: "yushin", x: 880, y: 650 },
+        { k: "isolated", x: 1360, y: 650 },
+      ];
+      container.querySelector("#simpleLabels").innerHTML = lblDefs
+        .filter(d => visGrps.has(d.k))
+        .map(d => '<text x="' + d.x + '" y="' + d.y + '" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP[d.k].label) + ' (' + gc(d.k) + ')</text>')
+        .join("");
+
       if (selectedNodeId && !visSet.has(selectedNodeId)) {
         selectedNodeId = null;
         nodeCardEl.innerHTML = defaultNodeCardHtml;
@@ -317,6 +338,7 @@
       edges.forEach(e => {
         if (!visSet.has(e.a) || !visSet.has(e.b)) return;
         const na = NODE_MAP[e.a], nb = NODE_MAP[e.b];
+        if (!na || !nb) return;
         const isHl = selectedNodeId && (e.a === selectedNodeId || e.b === selectedNodeId);
         const op = selectedNodeId && !isHl ? ' style="opacity:0.12"' : "";
         const cls = "s-edge" + (e.type === "mutual" ? " mutual" : "") + (isHl ? " hl" : "");
@@ -325,8 +347,7 @@
       container.querySelector("#simpleEdges").innerHTML = eHtml;
 
       let nHtml = "";
-      nodes.forEach(n => {
-        if (!visSet.has(n.id)) return;
+      visList.forEach(n => {
         const g = GROUP_MAP[n.group];
         const dim = selectedNodeId && !hl.has(n.id) ? 0.18 : 1;
         const r = n.isHub ? 13 : (n.rel === "mutual" ? 9 : 6.8);
@@ -341,10 +362,12 @@
           '<text x="' + n.x + '" y="' + (n.y + r + 13) + '" text-anchor="middle" class="s-node-lbl">' + esc(maskId(n.id)) + '</text>' +
         '</g>';
       });
+      if (!visList.length) {
+        nHtml = '<text x="900" y="600" text-anchor="middle" font-size="22" font-weight="700" fill="#64748B">조건에 해당하는 계정이 없습니다.</text>';
+      }
       container.querySelector("#simpleNodes").innerHTML = nHtml;
     }
 
-    // Event wiring
     grpCardsEl.addEventListener("click", e => {
       const btn = e.target.closest(".s-grp-btn");
       if (!btn) return;
@@ -354,6 +377,7 @@
       renderGroupCards();
       renderChips();
       renderSimpleMap();
+      fitNodes(nodes.filter(isNodeVisible));
     });
 
     chipsEl.addEventListener("click", e => {
@@ -364,6 +388,7 @@
       renderGroupCards();
       renderChips();
       renderSimpleMap();
+      fitNodes(nodes.filter(isNodeVisible));
     });
 
     container.querySelector("#simpleMajorBtn").addEventListener("click", e => {
@@ -380,6 +405,7 @@
     container.querySelector("#simpleNodes").addEventListener("click", e => {
       const g = e.target.closest(".s-node");
       if (!g) return;
+      e.stopPropagation();
       const id = g.dataset.nid;
       selectedNodeId = selectedNodeId === id ? null : id;
       renderSimpleMap();
@@ -413,6 +439,7 @@
     renderGroupCards();
     renderChips();
     renderSimpleMap();
+    applyTf();
 
     return { cleanup: function () { ac.abort(); } };
   }
