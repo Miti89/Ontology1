@@ -1,0 +1,328 @@
+/* ---- Simple Mode (쉬운 보기) ---- */
+.simple-wrap {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 14px 14px 32px;
+}
+
+.simple-card {
+  background: #FFFFFF;
+  border: 1px solid rgba(24, 32, 44, 0.08);
+  border-radius: 18px;
+  padding: 18px 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+}
+
+.simple-card h2 {
+  margin: 0 0 6px;
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  color: #111827;
+}
+
+.simple-sub {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: #5C6676;
+  line-height: 1.55;
+}
+
+/* 1. Reassurance Hero */
+.simple-hero {
+  background: linear-gradient(135deg, #ECFDF5 0%, #F0F9FF 100%);
+  border-color: rgba(16, 185, 129, 0.28);
+}
+
+.hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  color: #047857;
+  font-size: 12.5px;
+  font-weight: 800;
+  border: 1px solid rgba(16, 185, 129, 0.30);
+  margin-bottom: 10px;
+}
+
+.hero-lead {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #111827;
+  line-height: 1.6;
+}
+
+.hero-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 540px) {
+  .hero-meta-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.hero-meta-item {
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  border-radius: 12px;
+  padding: 9px 10px;
+}
+
+.hero-meta-label {
+  display: block;
+  font-size: 11px;
+  color: #64748B;
+  font-weight: 600;
+}
+
+.hero-meta-val {
+  display: block;
+  font-size: 14px;
+  font-weight: 800;
+  color: #0F172A;
+  margin-top: 2px;
+}
+
+/* 2. Simple Interactive Bubble SVG */
+.bubble-stage {
+  width: 100%;
+  background: #F8FAFC;
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  border-radius: 14px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.bubble-stage svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.bubble-node {
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.bubble-node:focus-visible {
+  outline: none;
+}
+
+.bubble-detail {
+  background: #F8FAFC;
+  border: 1px solid rgba(37, 99, 235, 0.18);
+  border-radius: 14px;
+  padding: 13px 14px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #1E293B;
+}
+
+.bubble-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.bubble-detail-title {
+  font-weight: 800;
+  font-size: 14.5px;
+  color: #0F172A;
+}
+
+.bubble-detail-stat {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #EFF6FF;
+  color: #1D4ED8;
+}
+
+.bubble-other-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: #64748B;
+}
+
+/* 3. 3-Tier Plain Cards (Accordions) */
+.tier-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tier-box {
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  overflow: hidden;
+  background: #FFFFFF;
+}
+
+.tier-box.t-verified { border-color: rgba(16, 185, 129, 0.32); }
+.tier-box.t-inferred { border-color: rgba(245, 158, 11, 0.35); }
+.tier-box.t-unknown  { border-color: rgba(100, 116, 139, 0.28); }
+
+.tier-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 0;
+  padding: 13px 14px;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.tier-box.t-verified .tier-head { background: #ECFDF5; color: #065F46; }
+.tier-box.t-inferred .tier-head { background: #FFFBEB; color: #92400E; }
+.tier-box.t-unknown  .tier-head { background: #F1F5F9; color: #334155; }
+
+.tier-chevron {
+  font-size: 12px;
+  transition: transform 0.15s;
+}
+
+.tier-box.open .tier-chevron { transform: rotate(180deg); }
+
+.tier-body {
+  display: none;
+  padding: 12px 14px 14px;
+  font-size: 13.5px;
+  color: #334155;
+  line-height: 1.65;
+}
+
+.tier-box.open .tier-body { display: block; }
+
+.simple-list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.simple-list li {
+  margin-bottom: 7px;
+}
+
+.simple-list li:last-child { margin-bottom: 0; }
+
+.scenario-card {
+  background: #FFFDF7;
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  border-radius: 12px;
+  padding: 11px 12px;
+  margin-bottom: 9px;
+}
+
+.scenario-card:last-of-type { margin-bottom: 8px; }
+
+.scenario-title {
+  font-weight: 800;
+  font-size: 13.8px;
+  color: #78350F;
+  margin-bottom: 4px;
+}
+
+.scenario-low {
+  font-size: 12.5px;
+  color: #64748B;
+  background: #F8FAFC;
+  border-radius: 10px;
+  padding: 9px 11px;
+  margin-top: 8px;
+}
+
+/* 4. Action Checklist */
+.checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  background: #F8FAFC;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.check-item.checked {
+  background: #ECFDF5;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.check-item input {
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: #10B981;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+
+.check-text strong {
+  display: block;
+  font-size: 14px;
+  color: #0F172A;
+  margin-bottom: 2px;
+}
+
+.check-item.checked .check-text strong {
+  text-decoration: line-through;
+  color: #047857;
+}
+
+.check-text span {
+  display: block;
+  font-size: 12.5px;
+  color: #5C6676;
+  line-height: 1.5;
+}
+
+/* 5. Simple Footer */
+.simple-footer {
+  text-align: center;
+  padding: 8px 4px 0;
+}
+
+.simple-switch-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #FFFFFF;
+  color: #334155;
+  padding: 10px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-bottom: 10px;
+}
+
+.simple-switch-cta:hover { background: #F1F5F9; }
+
+.simple-privacy-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: #64748B;
+}
