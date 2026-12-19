@@ -8,23 +8,12 @@
 
   async function decryptPayload(encJson, password) {
     if (!window.crypto || !window.crypto.subtle) {
-      throw new Error("이 브라우저에서는 보안 복호화가 차단되었습니다. GitHub Pages 주소(https)나 Chrome에서 열어 주세요.");
+      throw new Error("이 브라우저에서는 보안 복호화가 지원되지 않습니다. GitHub Pages(https)나 Chrome에서 열어 주세요.");
     }
     const enc = new TextEncoder();
-    const baseKey = await crypto.subtle.importKey(
-      "raw",
-      enc.encode(password),
-      "PBKDF2",
-      false,
-      ["deriveKey"]
-    );
+    const baseKey = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
     const aesKey = await crypto.subtle.deriveKey(
-      {
-        name: "PBKDF2",
-        salt: b64ToBytes(encJson.salt),
-        iterations: encJson.iterations,
-        hash: "SHA-256",
-      },
+      { name: "PBKDF2", salt: b64ToBytes(encJson.salt), iterations: encJson.iterations, hash: "SHA-256" },
       baseKey,
       { name: "AES-GCM", length: 256 },
       false,

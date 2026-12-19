@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
   <meta name="googlebot" content="noindex, nofollow, noarchive" />
-  <title>비공개 리포트</title>
+  <title>비공개 분석 리포트</title>
   <link rel="stylesheet" href="./css/base.css" />
   <link rel="stylesheet" href="./css/simple.css" />
   <link rel="stylesheet" href="./css/expert.css" />
@@ -16,8 +16,8 @@
   <main id="lockScreen" class="lock-screen">
     <form id="unlockForm" class="lock-card" autocomplete="off">
       <div class="lock-icon" aria-hidden="true">🔒</div>
-      <h1>비공개 정리 리포트</h1>
-      <p class="lock-desc">비밀번호를 입력하면 내용이 열립니다.<br />데이터는 브라우저 안에서만 복호화되며 창을 닫으면 사라집니다.</p>
+      <h1>비공개 분석 리포트</h1>
+      <p class="lock-desc">비밀번호를 입력하면 리포트가 열립니다.<br />데이터는 브라우저 메모리에서만 복호화되며 창을 닫으면 즉시 삭제됩니다.</p>
       <div class="pw-field">
         <input id="pwInput" type="password" placeholder="비밀번호 입력" autocomplete="off" required />
         <button type="button" id="togglePwBtn" class="pw-eye" aria-label="비밀번호 보기">보기</button>
@@ -27,12 +27,12 @@
     </form>
   </main>
 
-  <!-- 2. 복호화 후 메인 앱 셸 -->
+  <!-- 2. 메인 앱 셸 -->
   <div id="appShell" hidden>
     <header class="app-header">
       <div class="header-inner">
         <div class="header-brand">
-          <h1 id="appTitle">정리 요약</h1>
+          <h1 id="appTitle">분석 요약</h1>
           <span id="headerBadge" class="status-pill">확인 완료</span>
         </div>
 
@@ -44,21 +44,27 @@
         </div>
       </div>
 
-      <!-- 전문가 모드 전용 상단 바 -->
+      <!-- 전문가 모드 전용 컴팩트 바 -->
       <div id="expertSubBar" class="expert-subbar" hidden>
-        <p class="header-stats" id="expertHeaderStats"></p>
-        <div class="filter-row">
-          <label class="filter-toggle" for="verifiedOnlyToggle">
-            <input type="checkbox" id="verifiedOnlyToggle" />
-            <span class="slider" aria-hidden="true"></span>
-            <span class="filter-label">🟢 확정만 보기</span>
-          </label>
-          <label class="filter-toggle mask-toggle" for="maskHandlesToggle">
-            <input type="checkbox" id="maskHandlesToggle" checked />
-            <span class="slider" aria-hidden="true"></span>
-            <span class="filter-label">🙈 아이디 뒤 가리기</span>
-          </label>
-          <span class="filter-note" id="filterNote"></span>
+        <div class="expert-subbar-inner">
+          <nav class="exp-tabs" id="expertNavTabs" aria-label="전문가 모드 섹션">
+            <button type="button" class="exp-tab active" data-etab="map">관계 지도</button>
+            <button type="button" class="exp-tab" data-etab="verify">가설 · 검증</button>
+            <button type="button" class="exp-tab" data-etab="clusters">군집 · 허브</button>
+            <button type="button" class="exp-tab" data-etab="ledger">타임라인 · 원장</button>
+          </nav>
+          <div class="exp-toggles">
+            <label class="mini-switch" for="verifiedOnlyToggle">
+              <input type="checkbox" id="verifiedOnlyToggle" />
+              <span class="mini-track" aria-hidden="true"></span>
+              <span>확정만 보기</span>
+            </label>
+            <label class="mini-switch" for="maskHandlesToggle">
+              <input type="checkbox" id="maskHandlesToggle" checked />
+              <span class="mini-track" aria-hidden="true"></span>
+              <span>아이디 뒤 가리기</span>
+            </label>
+          </div>
         </div>
       </div>
     </header>

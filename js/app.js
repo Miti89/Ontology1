@@ -15,9 +15,9 @@
   const appTitle = document.getElementById("appTitle");
   const headerBadge = document.getElementById("headerBadge");
   const expertSubBar = document.getElementById("expertSubBar");
+  const expertNavTabs = document.getElementById("expertNavTabs");
   const verifiedToggle = document.getElementById("verifiedOnlyToggle");
   const maskHandlesToggle = document.getElementById("maskHandlesToggle");
-  const filterNote = document.getElementById("filterNote");
   const viewRoot = document.getElementById("viewRoot");
 
   let activeViewHandle = null;
@@ -68,19 +68,14 @@
     });
   });
 
-  verifiedToggle.addEventListener("change", () => {
-    setState({ verifiedOnly: verifiedToggle.checked });
+  expertNavTabs.addEventListener("click", e => {
+    const btn = e.target.closest(".exp-tab");
+    if (!btn) return;
+    setState({ expertTab: btn.dataset.etab });
   });
 
-  maskHandlesToggle.addEventListener("change", () => {
-    setState({ maskHandles: maskHandlesToggle.checked });
-  });
-
-  function updateFilterNote(s) {
-    filterNote.textContent =
-      (s.verifiedOnly ? "확정만 ON" : "전체 등급") + " · " +
-      (s.maskHandles ? "아이디 뒤 가림 ON" : "아이디 전체 표시");
-  }
+  verifiedToggle.addEventListener("change", () => setState({ verifiedOnly: verifiedToggle.checked }));
+  maskHandlesToggle.addEventListener("change", () => setState({ maskHandles: maskHandlesToggle.checked }));
 
   subscribe((s) => {
     if (!s.unlocked || !s.data) return;
@@ -93,12 +88,15 @@
 
     const isExpert = s.mode === "expert";
     const copy = s.data.copy || {};
-    appTitle.textContent = isExpert ? (copy.expertTitle || "상세 대시보드") : (copy.simpleTitle || "정리 요약");
-    headerBadge.textContent = isExpert ? "전문가 모드" : "현재 조용함";
+    appTitle.textContent = isExpert ? (copy.expertTitle || "상세 대시보드") : (copy.simpleTitle || "분석 요약");
+    headerBadge.textContent = isExpert ? "전문가 모드" : "안심 · 조용함";
     expertSubBar.hidden = !isExpert;
     verifiedToggle.checked = s.verifiedOnly;
     maskHandlesToggle.checked = s.maskHandles;
-    updateFilterNote(s);
+
+    expertNavTabs.querySelectorAll(".exp-tab").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.etab === s.expertTab);
+    });
 
     if (mountedMode !== s.mode) {
       if (activeViewHandle && activeViewHandle.cleanup) activeViewHandle.cleanup();
@@ -107,8 +105,10 @@
 
       if (isExpert) {
         activeViewHandle = mountExpertView(viewRoot, s.data, {
+          expertTab: s.expertTab,
           verifiedOnly: s.verifiedOnly,
           maskHandles: s.maskHandles,
+          onSelectTab: (tabKey) => setState({ expertTab: tabKey }),
         });
       } else {
         activeViewHandle = mountSimpleView(viewRoot, s.data, {
@@ -118,11 +118,14 @@
           },
         });
       }
-    } else if (isExpert && activeViewHandle && activeViewHandle.updateOptions) {
-      activeViewHandle.updateOptions({
-        verifiedOnly: s.verifiedOnly,
-        maskHandles: s.maskHandles,
-      });
+    } else if (isExpert && activeViewHandle) {
+      if (activeViewHandle.setTab) activeViewHandle.setTab(s.expertTab);
+      if (activeViewHandle.updateOptions) {
+        activeViewHandle.updateOptions({
+          verifiedOnly: s.verifiedOnly,
+          maskHandles: s.maskHandles,
+        });
+      }
     }
   });
 })();

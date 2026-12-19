@@ -1,12 +1,11 @@
 (function () {
   const listeners = new Set();
-  const initialMode = new URLSearchParams(location.search).get("mode") === "expert"
-    ? "expert"
-    : "simple";
+  const initialMode = new URLSearchParams(location.search).get("mode") === "expert" ? "expert" : "simple";
 
   const store = {
     unlocked: false,
     mode: initialMode,
+    expertTab: "map",
     verifiedOnly: false,
     maskHandles: true,
     data: null,

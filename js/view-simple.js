@@ -7,160 +7,414 @@
   }
 
   function mountSimpleView(container, data, opts) {
+    const ac = new AbortController();
+    const signal = ac.signal;
     const onSwitchToExpert = opts && opts.onSwitchToExpert;
+
     const nodes = data.nodes || [];
+    const edges = data.edges || [];
     const acc = (data.meta && data.meta.account) || {};
     const copy = (data.copy && data.copy.simple) || {};
-    const targetHandle = (data.copy && data.copy.targetHandle) || acc.handle || "계정";
+    const grpLabels = (data.copy && data.copy.groupLabels) || {};
+    const targetHandle = (data.copy && data.copy.targetHandle) || acc.handle || "대상 계정";
     const observedAt = acc.observed_at || "";
 
     const totalMutual = nodes.filter(n => n.rel === "mutual").length;
     const totalFollowing = nodes.filter(n => n.rel === "mutual" || n.rel === "following_only").length;
     const totalFollowers = nodes.filter(n => n.rel === "mutual" || n.rel === "follower_only").length;
-    const bubbles = copy.bubbles || [];
-    let selectedKey = bubbles.length ? bubbles[0].key : "";
+
+    const GROUPS = [
+      { key: "sumin", label: grpLabels.sumin || "그룹A", color: "#3B82F6" },
+      { key: "pohang_daegu", label: grpLabels.pohang_daegu || "그룹B", color: "#10B981" },
+      { key: "yushin", label: grpLabels.yushin || "그룹C", color: "#F59E0B" },
+      { key: "rescene", label: grpLabels.rescene || "그룹D", color: "#8B5CF6" },
+      { key: "small", label: grpLabels.small || "소규모 묶음", color: "#EC4899" },
+      { key: "isolated", label: grpLabels.isolated || "단독 계정", color: "#64748B" },
+      { key: "major", label: grpLabels.major || "대형 매체", color: "#0EA5E9" },
+    ].map(g => Object.assign({}, g, { count: nodes.filter(n => n.group === g.key).length }));
+    const GROUP_MAP = Object.fromEntries(GROUPS.map(g => [g.key, g]));
+    const NODE_MAP = Object.fromEntries(nodes.map(n => [n.id, n]));
+    const REL_KR = { mutual: "맞팔", following_only: "일방 팔로잉", follower_only: "일방 팔로워" };
+
+    function maskId(id) {
+      const s = String(id || "");
+      if (!s || s === targetHandle || s.includes("****")) return s;
+      if (s.length <= 3) return s[0] + "**";
+      const keep = Math.min(4, Math.max(2, Math.floor(s.length * 0.4)));
+      return s.slice(0, keep) + "*".repeat(Math.min(6, s.length - keep));
+    }
+
+    const groupInfoList = copy.groups || [];
+    let selectedInfoKey = groupInfoList.length ? groupInfoList[0].key : "sumin";
+    let activeFilter = "all";
+    let hideMajor = true;
+    let searchQuery = "";
+    let selectedNodeId = null;
 
     const verifiedHtml = (copy.verifiedList || []).map(item => "<li>" + item + "</li>").join("");
     const scenarioHtml = (copy.scenarios || []).map(sc =>
-      '<div class="scenario-card"><div class="scenario-title">' + esc(sc.title) + '</div><div>' + esc(sc.body) + '</div></div>'
+      '<div class="s-scenario">' +
+        '<span class="s-scenario-rank">' + esc(sc.rank || "") + '</span>' +
+        '<div class="s-scenario-title">' + esc(sc.title) + '</div>' +
+        '<div>' + esc(sc.body) + '</div>' +
+      '</div>'
     ).join("");
     const unknownHtml = (copy.unknownList || []).map(item => "<li>" + esc(item) + "</li>").join("");
     const checkHtml = (copy.checklist || []).map(ch =>
-      '<label class="check-item">' +
+      '<label class="s-check">' +
         '<input type="checkbox" />' +
-        '<span class="check-text"><strong>' + esc(ch.title) + '</strong><span>' + esc(ch.desc) + '</span></span>' +
+        '<span class="s-check-txt"><strong>' + esc(ch.title) + '</strong><span>' + esc(ch.desc) + '</span></span>' +
       '</label>'
     ).join("");
 
     container.innerHTML =
       '<div class="simple-wrap">' +
-        '<section class="simple-card simple-hero">' +
-          '<div class="hero-badge">' + esc(copy.heroBadge || "") + '</div>' +
-          '<p class="hero-lead">' + esc(copy.heroLead || "") + '</p>' +
-          '<div class="hero-meta-grid">' +
-            '<div class="hero-meta-item"><span class="hero-meta-label">계정 가입</span><span class="hero-meta-val">' + esc(acc.join_date || "-") + '</span></div>' +
-            '<div class="hero-meta-item"><span class="hero-meta-label">게시물 · 아이디 변경</span><span class="hero-meta-val">' + esc(acc.posts ?? 0) + '개 · ' + esc(acc.username_changes ?? 0) + '회</span></div>' +
-            '<div class="hero-meta-item"><span class="hero-meta-label">팔로워 · 팔로잉</span><span class="hero-meta-val">' + totalFollowers + ' · ' + totalFollowing + '</span></div>' +
-            '<div class="hero-meta-item"><span class="hero-meta-label">마지막 확인</span><span class="hero-meta-val">' + esc(observedAt.slice(5)) + '</span></div>' +
+
+        // 1. Hero Summary
+        '<section class="s-card s-hero">' +
+          '<div class="s-status-pill"><span class="s-status-dot"></span><span>' + esc(copy.statusBadge || "") + '</span></div>' +
+          '<h2 class="s-hero-title">' + esc(copy.heroTitle || "") + '</h2>' +
+          '<p class="s-hero-lead">' + esc(copy.heroLead || "") + '</p>' +
+          '<div class="s-kpi-grid">' +
+            '<div class="s-kpi"><span class="s-kpi-label">계정 가입</span><span class="s-kpi-val">' + esc(acc.join_date || "-") + '</span></div>' +
+            '<div class="s-kpi"><span class="s-kpi-label">게시물 · 아이디 변경</span><span class="s-kpi-val">' + esc(acc.posts ?? 0) + '개 · ' + esc(acc.username_changes ?? 0) + '회</span></div>' +
+            '<div class="s-kpi"><span class="s-kpi-label">팔로워 · 팔로잉</span><span class="s-kpi-val">' + totalFollowers + ' · ' + totalFollowing + '</span></div>' +
+            '<div class="s-kpi"><span class="s-kpi-label">기준 시점</span><span class="s-kpi-val">' + esc(observedAt.slice(5)) + '</span></div>' +
           '</div>' +
         '</section>' +
 
-        '<section class="simple-card">' +
-          '<h2>🫧 한눈에 보는 관계 지도</h2>' +
-          '<p class="simple-sub">이 계정 안에 서로 성격이 다른 4개의 큰 덩어리가 섞여 있어. 궁금한 원을 눌러 보면 쉬운 설명이 나와.</p>' +
-          '<div class="bubble-stage">' +
-            '<svg id="simpleBubbleSvg" viewBox="0 0 640 360" role="img" aria-label="4개 그룹 요약 지도"></svg>' +
-          '</div>' +
-          '<div class="bubble-detail" id="simpleBubbleDetail"></div>' +
-          '<p class="bubble-other-note">' + esc(copy.otherNote || "") + '</p>' +
-        '</section>' +
+        // 2. Interactive Relationship Map
+        '<section class="s-card">' +
+          '<div class="s-card-head"><h2>관계 지도</h2></div>' +
+          '<p class="s-sub">서로 성격이 다른 4개 주요 그룹이 한 계정 안에 분리되어 있습니다. 그룹 카드를 누르면 설명과 함께 해당 구간이 강조되며, 지도 속 점을 누르면 연결 관계가 표시됩니다.</p>' +
 
-        '<section class="simple-card">' +
-          '<h2>📋 확실한 사실과 추측 나눠 보기</h2>' +
-          '<p class="simple-sub">확인된 사실과 추측을 섞지 않고 세 칸으로 깔끔하게 나눠 두었어.</p>' +
-          '<div class="tier-group">' +
-            '<div class="tier-box t-verified open">' +
-              '<button type="button" class="tier-head" aria-expanded="true"><span>🟢 확실한 사실 (관측·직접 확인)</span><span class="tier-chevron">▾</span></button>' +
-              '<div class="tier-body"><ul class="simple-list">' + verifiedHtml + '</ul></div>' +
-            '</div>' +
-            '<div class="tier-box t-inferred open">' +
-              '<button type="button" class="tier-head" aria-expanded="true"><span>🟡 가장 그럴듯한 가능성 2가지 (추측)</span><span class="tier-chevron">▾</span></button>' +
-              '<div class="tier-body">' + scenarioHtml + '<div class="scenario-low">' + (copy.scenarioLow || "") + '</div></div>' +
-            '</div>' +
-            '<div class="tier-box t-unknown">' +
-              '<button type="button" class="tier-head" aria-expanded="false"><span>⚪ 아직 알 수 없는 부분 (한계)</span><span class="tier-chevron">▾</span></button>' +
-              '<div class="tier-body"><ul class="simple-list">' + unknownHtml + '</ul></div>' +
+          '<div class="s-group-cards" id="simpleGroupCards"></div>' +
+          '<div class="s-grp-explain" id="simpleGroupExplain"></div>' +
+
+          '<div class="s-map-toolbar">' +
+            '<div class="s-map-chips" id="simpleMapChips"></div>' +
+            '<div class="s-map-search-row">' +
+              '<input type="search" id="simpleMapSearch" class="s-search" placeholder="아이디 앞글자 검색..." />' +
+              '<button type="button" id="simpleMajorBtn" class="s-chip active">대형 매체 숨김</button>' +
             '</div>' +
           '</div>' +
+
+          '<div class="s-map-stage" id="simpleMapStage">' +
+            '<svg id="simpleMapSvg" viewBox="0 0 1800 1200">' +
+              '<g id="simpleMapVp">' +
+                '<g id="simpleLabels"></g>' +
+                '<g id="simpleEdges"></g>' +
+                '<g id="simpleNodes"></g>' +
+              '</g>' +
+            '</svg>' +
+            '<div class="s-zoom-bar">' +
+              '<button type="button" class="s-zbtn" id="sZoomOut">−</button>' +
+              '<button type="button" class="s-zbtn" id="sZoomIn">+</button>' +
+              '<button type="button" class="s-zbtn" id="sZoomReset">전체</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="s-map-legend">' +
+            '<span>● 진한 테두리: 맞팔 (' + totalMutual + '명)</span>' +
+            '<span>● 일반 점: 일방 팔로잉</span>' +
+            '<span>★ 그룹 내 핵심 연결점</span>' +
+            '<span>— 실선: 계정 간 관측 연결선</span>' +
+          '</div>' +
+
+          '<div class="s-node-card" id="simpleNodeCard">지도에서 원하는 점을 누르면 해당 계정의 그룹, 맞팔 여부, 연결된 계정 수가 표시됩니다.</div>' +
+          '<p class="s-other-note">' + esc(copy.otherNote || "") + '</p>' +
         '</section>' +
 
-        '<section class="simple-card">' +
-          '<h2>✅ 지금 해두면 좋은 3가지</h2>' +
-          '<p class="simple-sub">더 캐묻기보다 깔끔하게 정리하고 지나가는 게 제일 속 편해.</p>' +
-          '<div class="checklist" id="simpleChecklist">' + checkHtml + '</div>' +
+        // 3. 3-Tier Facts / Scenarios / Unknowns
+        '<section class="s-card">' +
+          '<h2>사실 · 가능성 · 한계 정리</h2>' +
+          '<p class="s-sub">확인된 사실과 추정, 확인이 어려운 한계를 구분하여 정리한 내용입니다.</p>' +
+          '<div class="s-tier-list">' +
+            '<div class="s-tier t-v open">' +
+              '<button type="button" class="s-tier-head" aria-expanded="true"><span>확실한 사실 (직접 관측 · 확인)</span><span class="s-tier-chevron">▾</span></button>' +
+              '<div class="s-tier-body"><ul class="s-ul">' + verifiedHtml + '</ul></div>' +
+            '</div>' +
+            '<div class="s-tier t-i open">' +
+              '<button type="button" class="s-tier-head" aria-expanded="true"><span>가장 유력한 가능성 2가지 (추정)</span><span class="s-tier-chevron">▾</span></button>' +
+              '<div class="s-tier-body">' + scenarioHtml + '<div class="s-scenario-low">' + (copy.scenarioLow || "") + '</div></div>' +
+            '</div>' +
+            '<div class="s-tier t-u">' +
+              '<button type="button" class="s-tier-head" aria-expanded="false"><span>확인이 어려운 부분 (관측 한계)</span><span class="s-tier-chevron">▾</span></button>' +
+              '<div class="s-tier-body"><ul class="s-ul">' + unknownHtml + '</ul></div>' +
+            '</div>' +
+          '</div>' +
         '</section>' +
 
-        '<footer class="simple-footer">' +
-          '<button type="button" id="gotoExpertBtn" class="simple-switch-cta">🔬 전체 ' + nodes.length + '명 관계도·상세 분석 보기 (전문가 모드)</button>' +
-          '<p class="simple-privacy-note">이 페이지는 검색엔진에 노출되지 않으며, 복호화된 내용은 브라우저 탭을 닫으면 즉시 사라집니다.</p>' +
+        // 4. Checklist
+        '<section class="s-card">' +
+          '<h2>권장 조치 체크리스트</h2>' +
+          '<p class="s-sub">추가적인 신원 추궁보다는 아래 순서대로 계정 노출을 정리하는 편이 안전합니다.</p>' +
+          '<div class="s-checklist" id="simpleChecklist">' + checkHtml + '</div>' +
+        '</section>' +
+
+        // 5. Footer
+        '<footer class="s-footer">' +
+          '<button type="button" id="gotoExpertBtn" class="s-expert-cta">상세 통계 · 검증 대시보드 보기 (전문가 모드)</button>' +
+          '<p class="s-privacy-note">본 페이지는 검색엔진에 노출되지 않으며, 복호화된 내용은 브라우저 탭을 닫으면 즉시 삭제됩니다.</p>' +
         '</footer>' +
+
       '</div>';
 
-    const svg = container.querySelector("#simpleBubbleSvg");
-    const detailBox = container.querySelector("#simpleBubbleDetail");
+    // Group Cards & Explain
+    const grpCardsEl = container.querySelector("#simpleGroupCards");
+    const grpExplainEl = container.querySelector("#simpleGroupExplain");
+    const chipsEl = container.querySelector("#simpleMapChips");
+    const nodeCardEl = container.querySelector("#simpleNodeCard");
+    const defaultNodeCardHtml = nodeCardEl.innerHTML;
 
-    function renderBubbles() {
-      const cx = 320, cy = 186;
-      let out = "";
-      bubbles.forEach(b => {
-        const isSel = b.key === selectedKey;
-        out += '<line x1="' + cx + '" y1="' + cy + '" x2="' + b.cx + '" y2="' + b.cy + '" ' +
-          'stroke="' + (isSel ? b.stroke : "#CBD5E1") + '" ' +
-          'stroke-width="' + (isSel ? "3" : "2") + '" ' +
-          'stroke-dasharray="' + (isSel ? "" : "5,5") + '" />';
-      });
-      out += '<text x="320" y="64" text-anchor="middle" font-size="11" fill="#64748B" font-weight="600">4개 덩어리끼리 확인된 교차선 0개</text>';
-      out += '<circle cx="' + cx + '" cy="' + cy + '" r="38" fill="#1E293B" stroke="#FFFFFF" stroke-width="3" />' +
-        '<text x="' + cx + '" y="' + (cy - 2) + '" text-anchor="middle" font-size="12.5" font-weight="800" fill="#FFFFFF">' + esc(targetHandle) + '</text>' +
-        '<text x="' + cx + '" y="' + (cy + 14) + '" text-anchor="middle" font-size="10" fill="#CBD5E1">맞팔 ' + totalMutual + ' · 총 ' + nodes.length + '</text>';
+    function renderGroupCards() {
+      grpCardsEl.innerHTML = groupInfoList.map(g =>
+        '<button type="button" class="s-grp-btn' + (selectedInfoKey === g.key ? ' active' : '') + '" data-gkey="' + esc(g.key) + '" style="--grp-color:' + g.color + '">' +
+          '<div class="s-grp-top"><span class="s-grp-dot" style="background:' + g.color + '"></span><span>' + esc(g.label) + '</span></div>' +
+          '<div class="s-grp-meta">' + g.count + '명 · 맞팔 ' + g.mutual + '명</div>' +
+        '</button>'
+      ).join("");
 
-      bubbles.forEach(b => {
-        const isSel = b.key === selectedKey;
-        out += '<g class="bubble-node" data-bkey="' + esc(b.key) + '" tabindex="0" role="button" aria-label="' + esc(b.label) + ' ' + b.count + '명">' +
-          (isSel ? '<circle cx="' + b.cx + '" cy="' + b.cy + '" r="' + (b.r + 6) + '" fill="none" stroke="' + b.stroke + '" stroke-width="2.5" stroke-opacity="0.45" />' : '') +
-          '<circle cx="' + b.cx + '" cy="' + b.cy + '" r="' + b.r + '" fill="' + b.fill + '" stroke="' + b.stroke + '" stroke-width="' + (isSel ? "3" : "1.8") + '" />' +
-          '<text x="' + b.cx + '" y="' + (b.cy - 4) + '" text-anchor="middle" font-size="13" font-weight="800" fill="' + b.text + '">' + esc(b.label) + '</text>' +
-          '<text x="' + b.cx + '" y="' + (b.cy + 14) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + b.text + '">' + b.count + '명 (맞팔 ' + b.mutual + ')</text>' +
-        '</g>';
-      });
-
-      svg.innerHTML = out;
-      const cur = bubbles.find(b => b.key === selectedKey) || bubbles[0];
+      const cur = groupInfoList.find(g => g.key === selectedInfoKey) || groupInfoList[0];
       if (cur) {
-        detailBox.innerHTML =
-          '<div class="bubble-detail-head">' +
-            '<span class="bubble-detail-title">' + esc(cur.label) + ' (' + cur.count + '명 · 맞팔 ' + cur.mutual + '명)</span>' +
-            '<span class="bubble-detail-stat">' + esc(cur.badge) + '</span>' +
+        grpExplainEl.innerHTML =
+          '<div class="s-grp-explain-head">' +
+            '<span class="s-grp-explain-title">' + esc(cur.label) + ' (' + cur.count + '명 · 맞팔 ' + cur.mutual + '명)</span>' +
+            '<span class="s-grp-explain-tag">' + esc(cur.badge) + '</span>' +
           '</div>' +
           '<div>' + esc(cur.desc) + '</div>';
       }
     }
 
-    svg.addEventListener("click", e => {
-      const g = e.target.closest(".bubble-node");
-      if (!g) return;
-      selectedKey = g.dataset.bkey;
-      renderBubbles();
-    });
-    svg.addEventListener("keydown", e => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      const g = e.target.closest(".bubble-node");
-      if (!g) return;
-      e.preventDefault();
-      selectedKey = g.dataset.bkey;
-      renderBubbles();
-    });
-    renderBubbles();
+    function renderChips() {
+      const chipGroups = GROUPS.filter(g => g.key !== "major");
+      chipsEl.innerHTML =
+        '<button type="button" class="s-chip' + (activeFilter === "all" ? " active" : "") + '" data-fgrp="all">전체</button>' +
+        chipGroups.map(g =>
+          '<button type="button" class="s-chip' + (activeFilter === g.key ? " active" : "") + '" data-fgrp="' + g.key + '">' +
+            '<span class="s-grp-dot" style="background:' + g.color + ';width:7px;height:7px;"></span>' + esc(g.label) +
+          '</button>'
+        ).join("");
+    }
 
-    container.querySelectorAll(".tier-head").forEach(btn => {
+    // Pan & Zoom for Simple Map
+    let tx = 0, ty = 0, scale = 1;
+    const vp = container.querySelector("#simpleMapVp");
+    function applyTf() { vp.setAttribute("transform", "translate(" + tx + "," + ty + ") scale(" + scale + ")"); }
+
+    const stageEl = container.querySelector("#simpleMapStage");
+    (function setupPanZoom() {
+      const pointers = new Set();
+      let panId = null, pinchDist = 0, downX = 0, downY = 0, lastX = 0, lastY = 0, moved = false, suppress = false;
+      stageEl.addEventListener("pointerdown", e => {
+        suppress = false;
+        if (e.target.closest && e.target.closest("button")) return;
+        pointers.add(e.pointerId);
+        if (pointers.size === 1) { panId = e.pointerId; downX = lastX = e.clientX; downY = lastY = e.clientY; moved = false; }
+        else panId = null;
+      });
+      window.addEventListener("pointermove", e => {
+        if (!pointers.has(e.pointerId) || panId !== e.pointerId || pointers.size > 1) return;
+        if (!moved) {
+          if (Math.hypot(e.clientX - downX, e.clientY - downY) < 6) return;
+          moved = true; suppress = true; lastX = e.clientX; lastY = e.clientY; return;
+        }
+        tx += (e.clientX - lastX) * 1.5;
+        ty += (e.clientY - lastY) * 1.5;
+        lastX = e.clientX; lastY = e.clientY;
+        applyTf();
+      }, { signal });
+      const endP = e => { pointers.delete(e.pointerId); if (panId === e.pointerId) panId = null; };
+      window.addEventListener("pointerup", endP, { signal });
+      window.addEventListener("pointercancel", endP, { signal });
+      stageEl.addEventListener("click", e => { if (!suppress) return; suppress = false; e.stopPropagation(); e.preventDefault(); }, true);
+      stageEl.addEventListener("wheel", e => {
+        e.preventDefault();
+        scale = Math.max(0.55, Math.min(4.2, scale * (e.deltaY < 0 ? 1.12 : 0.89)));
+        applyTf();
+      }, { passive: false });
+      stageEl.addEventListener("touchstart", e => {
+        if (e.touches.length === 2) pinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+      }, { passive: true });
+      stageEl.addEventListener("touchmove", e => {
+        if (e.touches.length === 2 && pinchDist > 0) {
+          const nd = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          scale = Math.max(0.55, Math.min(4.2, scale * (nd / pinchDist)));
+          pinchDist = nd; applyTf();
+        }
+      }, { passive: true });
+      stageEl.addEventListener("touchend", e => { if (e.touches.length < 2) pinchDist = 0; }, { passive: true });
+    })();
+
+    container.querySelector("#sZoomIn").onclick = () => { scale = Math.min(4.2, scale * 1.25); applyTf(); };
+    container.querySelector("#sZoomOut").onclick = () => { scale = Math.max(0.55, scale * 0.8); applyTf(); };
+    container.querySelector("#sZoomReset").onclick = () => { tx = 0; ty = 0; scale = 1; applyTf(); };
+
+    function isNodeVisible(n) {
+      if (hideMajor && n.group === "major") return false;
+      if (activeFilter !== "all" && n.group !== activeFilter) return false;
+      if (searchQuery) {
+        const hay = (maskId(n.id) + " " + n.id + " " + (n.name || "")).toLowerCase();
+        if (!hay.includes(searchQuery)) return false;
+      }
+      return true;
+    }
+
+    function showSimpleNode(id) {
+      const n = NODE_MAP[id];
+      if (!n) { nodeCardEl.innerHTML = defaultNodeCardHtml; return; }
+      const g = GROUP_MAP[n.group];
+      const nbs = [];
+      edges.forEach(e => {
+        if (e.a === id) nbs.push(e.b);
+        else if (e.b === id) nbs.push(e.a);
+      });
+      const statsTxt = n.scan === "unscanned"
+        ? "프로필 세부 수치 미확인"
+        : "게시물 " + esc(n.posts || "0") + " · 팔로워 " + esc(n.followers || "-") + " · 팔로우 " + esc(n.following || "-") + (n.vis === "private" ? " (비공개)" : "");
+      const nbPreview = nbs.length
+        ? nbs.slice(0, 8).map(x => esc(maskId(x))).join(", ") + (nbs.length > 8 ? " 외 " + (nbs.length - 8) + "명" : "")
+        : "다른 계정과 확인된 연결선 없음";
+
+      nodeCardEl.innerHTML =
+        '<div class="s-node-card-top">' +
+          '<span class="s-node-card-id">' + esc(maskId(n.id)) + (n.name ? ' <span style="font-weight:500;color:#64748B;">(' + esc(n.name) + ')</span>' : '') + '</span>' +
+          '<div class="s-node-pills">' +
+            '<span class="s-pill" style="background:' + g.color + '22;color:' + g.color + ';">' + esc(g.label) + '</span>' +
+            '<span class="s-pill">' + esc(REL_KR[n.rel] || n.rel) + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div style="margin-bottom:4px;color:#475569;">' + statsTxt + '</div>' +
+        '<div><b>지도 내 연결 (' + nbs.length + '명):</b> ' + nbPreview + '</div>';
+    }
+
+    function renderSimpleMap() {
+      const gc = k => (GROUP_MAP[k] ? GROUP_MAP[k].count : 0);
+      container.querySelector("#simpleLabels").innerHTML =
+        '<text x="340" y="52" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.sumin.label) + ' (' + gc("sumin") + ')</text>' +
+        '<text x="1280" y="52" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.pohang_daegu.label) + ' (' + gc("pohang_daegu") + ')</text>' +
+        '<text x="820" y="52" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.small.label) + ' (' + gc("small") + ')</text>' +
+        '<text x="260" y="720" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.rescene.label) + ' (' + gc("rescene") + ')</text>' +
+        '<text x="880" y="650" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.yushin.label) + ' (' + gc("yushin") + ')</text>' +
+        '<text x="1360" y="650" class="s-cluster-lbl" text-anchor="middle">' + esc(GROUP_MAP.isolated.label) + ' (' + gc("isolated") + ')</text>';
+
+      const visSet = new Set(nodes.filter(isNodeVisible).map(n => n.id));
+      if (selectedNodeId && !visSet.has(selectedNodeId)) {
+        selectedNodeId = null;
+        nodeCardEl.innerHTML = defaultNodeCardHtml;
+      }
+
+      const hl = new Set();
+      if (selectedNodeId) {
+        hl.add(selectedNodeId);
+        edges.forEach(e => {
+          if (e.a === selectedNodeId) hl.add(e.b);
+          if (e.b === selectedNodeId) hl.add(e.a);
+        });
+      }
+
+      let eHtml = "";
+      edges.forEach(e => {
+        if (!visSet.has(e.a) || !visSet.has(e.b)) return;
+        const na = NODE_MAP[e.a], nb = NODE_MAP[e.b];
+        const isHl = selectedNodeId && (e.a === selectedNodeId || e.b === selectedNodeId);
+        const op = selectedNodeId && !isHl ? ' style="opacity:0.12"' : "";
+        const cls = "s-edge" + (e.type === "mutual" ? " mutual" : "") + (isHl ? " hl" : "");
+        eHtml += '<line x1="' + na.x + '" y1="' + na.y + '" x2="' + nb.x + '" y2="' + nb.y + '" class="' + cls + '"' + op + '/>';
+      });
+      container.querySelector("#simpleEdges").innerHTML = eHtml;
+
+      let nHtml = "";
+      nodes.forEach(n => {
+        if (!visSet.has(n.id)) return;
+        const g = GROUP_MAP[n.group];
+        const dim = selectedNodeId && !hl.has(n.id) ? 0.18 : 1;
+        const r = n.isHub ? 13 : (n.rel === "mutual" ? 9 : 6.8);
+        const stroke = n.rel === "mutual" ? "#0F172A" : (n.rel === "follower_only" ? "#EC4899" : "#FFFFFF");
+        const sw = n.isHub ? 2.6 : (n.rel === "mutual" ? 2.0 : 1.4);
+        const star = n.isHub ? '<text x="' + n.x + '" y="' + (n.y + 4) + '" text-anchor="middle" font-size="11" fill="#FFFFFF" font-weight="800">★</text>' : "";
+        const selRing = selectedNodeId === n.id ? '<circle cx="' + n.x + '" cy="' + n.y + '" r="' + (r + 5) + '" fill="none" stroke="#2563EB" stroke-width="2.4"/>' : "";
+        nHtml += '<g class="s-node" data-nid="' + esc(n.id) + '" style="cursor:pointer;opacity:' + dim + '">' +
+          selRing +
+          '<circle cx="' + n.x + '" cy="' + n.y + '" r="' + r + '" fill="' + g.color + '" stroke="' + stroke + '" stroke-width="' + sw + '"/>' +
+          star +
+          '<text x="' + n.x + '" y="' + (n.y + r + 13) + '" text-anchor="middle" class="s-node-lbl">' + esc(maskId(n.id)) + '</text>' +
+        '</g>';
+      });
+      container.querySelector("#simpleNodes").innerHTML = nHtml;
+    }
+
+    // Event wiring
+    grpCardsEl.addEventListener("click", e => {
+      const btn = e.target.closest(".s-grp-btn");
+      if (!btn) return;
+      const k = btn.dataset.gkey;
+      selectedInfoKey = k;
+      activeFilter = activeFilter === k ? "all" : k;
+      renderGroupCards();
+      renderChips();
+      renderSimpleMap();
+    });
+
+    chipsEl.addEventListener("click", e => {
+      const b = e.target.closest(".s-chip");
+      if (!b) return;
+      activeFilter = b.dataset.fgrp;
+      if (groupInfoList.some(g => g.key === activeFilter)) selectedInfoKey = activeFilter;
+      renderGroupCards();
+      renderChips();
+      renderSimpleMap();
+    });
+
+    container.querySelector("#simpleMajorBtn").addEventListener("click", e => {
+      hideMajor = !hideMajor;
+      e.target.classList.toggle("active", hideMajor);
+      renderSimpleMap();
+    });
+
+    container.querySelector("#simpleMapSearch").addEventListener("input", e => {
+      searchQuery = e.target.value.trim().toLowerCase();
+      renderSimpleMap();
+    });
+
+    container.querySelector("#simpleNodes").addEventListener("click", e => {
+      const g = e.target.closest(".s-node");
+      if (!g) return;
+      const id = g.dataset.nid;
+      selectedNodeId = selectedNodeId === id ? null : id;
+      renderSimpleMap();
+      showSimpleNode(selectedNodeId);
+    });
+
+    container.querySelector("#simpleMapSvg").addEventListener("click", e => {
+      if (e.target.closest && e.target.closest(".s-node")) return;
+      if (!selectedNodeId) return;
+      selectedNodeId = null;
+      renderSimpleMap();
+      nodeCardEl.innerHTML = defaultNodeCardHtml;
+    });
+
+    container.querySelectorAll(".s-tier-head").forEach(btn => {
       btn.addEventListener("click", () => {
-        const box = btn.closest(".tier-box");
+        const box = btn.closest(".s-tier");
         const open = box.classList.toggle("open");
         btn.setAttribute("aria-expanded", open ? "true" : "false");
       });
     });
 
     container.querySelectorAll("#simpleChecklist input[type='checkbox']").forEach(cb => {
-      cb.addEventListener("change", () => {
-        cb.closest(".check-item").classList.toggle("checked", cb.checked);
-      });
+      cb.addEventListener("change", () => cb.closest(".s-check").classList.toggle("checked", cb.checked));
     });
 
     container.querySelector("#gotoExpertBtn").addEventListener("click", () => {
       if (onSwitchToExpert) onSwitchToExpert();
     });
 
-    return { cleanup: function () {} };
+    renderGroupCards();
+    renderChips();
+    renderSimpleMap();
+
+    return { cleanup: function () { ac.abort(); } };
   }
 
   window.SimpleView = { mountSimpleView };
